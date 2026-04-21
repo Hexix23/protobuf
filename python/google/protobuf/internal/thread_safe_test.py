@@ -18,6 +18,7 @@ from google.protobuf import message_factory
 from google.protobuf.internal import api_implementation
 from google.protobuf.internal import testing_refleaks
 
+from google3.fitbit.research.sensing.common.proto import evaluation_pb2
 from google.protobuf import unittest_pb2
 from google.protobuf import unittest_proto3_pb2
 
@@ -350,6 +351,30 @@ class FreeThreadingTest(unittest.TestCase):
     else:
       print('Skipping benchmark in non-benchmark mode.')
 
+  @unittest.skipIf(
+      api_implementation.Type() == 'upb',
+      'Upb has not been fixed to handle this case.',
+  )
+  def testConcurrentGetAndRegisterMessageClassDataRace(self):
+    """Reproduces the data race in GetMessageClass/RegisterMessageClass."""
+
+    barrier = threading.Barrier(10)
+    imported = False
+    lock = threading.Lock()
+
+    def Task():
+      barrier.wait()
+      for _ in range(50):
+        evaluation_pb2.MeasurementCollection(measurements=[])
+
+        nonlocal imported
+        if not imported:
+          with lock:
+            if not imported:
+              from google3.monitoring.streamz.api import data_model_pb2
+              imported = True
+
+    self.RunThreads(10, Task)
 
 if __name__ == '__main__':
   unittest.main()
